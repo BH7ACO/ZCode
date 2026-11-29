@@ -18,6 +18,7 @@ import type {
   ModelCompletePayload,
   ModelNetworkStatusPayload,
   ModelSelectedPayload,
+  UserMessageAttachmentRemovedPayload,
   TurnExecutionModelFallbackPayload,
   ModelStreamingPayload,
   ModelUsage,
@@ -386,7 +387,8 @@ export type ConversationRowTargetAction =
   | "fileChanges"
   | "fileRewindPreview"
   | "setAssistantFeedback"
-  | "setHighspeedMetrics";
+  | "setHighspeedMetrics"
+  | "removeMessageAttachment";
 
 export type ConversationRowTargetResolution =
   | {
@@ -1252,6 +1254,19 @@ export class ProductProjection {
       }
       return { ok: true, action, row, messageId };
     }
+    if (action === "removeMessageAttachment") {
+      // 任意位置的历史用户消息都可移除附件；唯一硬条件是行携带持久 user messageId
+      // 与非空附件列表（缺 messageId 的旧事件行只可展示）。
+      const messageId = this.messageIdByRowId.get(row.rowId);
+      if (row.kind !== "userInput" || !messageId || !row.attachments?.length) {
+        return {
+          ok: false,
+          status: "rejected",
+          reasonCode: "guard.actionUnavailable",
+        };
+      }
+      return { ok: true, action, row, messageId };
+    }
     if (row.kind !== "turnHeader") {
       return {
         ok: false,
@@ -1457,9 +1472,11 @@ export class ProductProjection {
         ? this.onAssistantFeedbackUpdated(event)
         : event.type === SessionEventType.HighspeedMetricsUpdated
           ? this.onHighspeedMetricsUpdated(event)
-          : event.type === SessionEventType.TurnExecutionModelFallback
-            ? this.onTurnExecutionModelFallback(event)
-            : (() => {
+          : event.type === SessionEventType.UserMessageAttachmentRemoved
+            ? this.onUserMessageAttachmentRemoved(event)
+            : event.type === SessionEventType.TurnExecutionModelFallback
+              ? this.onTurnExecutionModelFallback(event)
+              : (() => {
                 const fact = normalizeConversationEvent(event, {
                   productTurnId,
                   openAssistantSegments: this.openAssistantSegments(),
@@ -3389,6 +3406,29 @@ export class ProductProjection {
     }
     if (row.feedback === payload.feedback) return [];
     return [{ op: "row.upserted", row: { ...row, feedback: payload.feedback } }];
+  }
+
+  private onUserMessageAttachmentRemoved(event: SessionEvent): ConversationDelta[] {
+    const payload = event.payload as UserMessageAttachmentRemovedPayload;
+    const row = this.snapshot.rows.window.find(
+      (candidate): candidate is UserInputRow =>
+        candidate.kind === "userInput" && candidate.entityId === payload.entityId,
+    );
+    if (!row?.attachments?.length) return [];
+    // 双重核对：下标指向的附件名一致才摘除；不一致时不动本地行，等 resync 收敛
+    // （transcript 是权威，UI 行只是投影）。
+    const candidate = row.attachments[payload.attachmentIndex];
+    if (!candidate || candidate.fileName !== payload.fileName) return [];
+    const attachments = row.attachments.filter((_, index) => index !== payload.attachmentIndex);
+    return [
+      {
+        op: "row.upserted",
+        row:
+          attachments.length > 0
+            ? { ...row, attachments }
+            : { ...row, attachments: undefined },
+      },
+    ];
   }
 
   private onHighspeedMetricsUpdated(event: SessionEvent): ConversationDelta[] {

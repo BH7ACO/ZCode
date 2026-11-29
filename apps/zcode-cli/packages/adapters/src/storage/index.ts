@@ -296,6 +296,39 @@ export class NodeToolArtifactStore implements ToolArtifactStorePort {
     }
     return { status: "ready", path };
   }
+
+  /**
+   * 附件移除的文件清理：删 artifact 文件 + 同 URI 的派生媒体缓存。best-effort——
+   * 语义移除（transcript part 删除）才是权威，文件缺席/已被清理/被占用都静默成功，
+   * 不让清理失败把「删除附件」整个操作判死。
+   */
+  async deleteToolResultArtifact(request: { uri: string; mediaType?: string }): Promise<void> {
+    let sessionDir: string | undefined;
+    try {
+      const { artifactId, sessionId } = parseArtifactUri(request.uri);
+      sessionDir = join(this.rootDir, sanitizePathSegment(sessionId));
+      const entries = await readdir(sessionDir);
+      for (const fileName of entries.filter((entry) => entry.includes(artifactId))) {
+        await unlink(join(sessionDir, fileName)).catch(() => undefined);
+      }
+    } catch {
+      // 会话目录不存在 / URI 非法：文件已无从删除，保持幂等。
+    }
+    for (const mediaType of request.mediaType
+      ? [request.mediaType]
+      : ["image/png", "video/mp4", "application/pdf"]) {
+      const derivedPath = derivedMediaAttachmentPath(
+        this.imageCacheRootDir,
+        this.pdfCacheRootDir,
+        this.videoCacheRootDir,
+        request.uri,
+        mediaType,
+      );
+      if (derivedPath && (await isRegularFile(derivedPath).catch(() => false))) {
+        await unlink(derivedPath).catch(() => undefined);
+      }
+    }
+  }
 }
 
 export function createNodeToolArtifactStore(

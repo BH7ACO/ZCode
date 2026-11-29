@@ -182,6 +182,7 @@ function rowTargetActionForCommand(
     case "applyFileRewind":
     case "setAssistantFeedback":
     case "setHighspeedMetrics":
+    case "removeMessageAttachment":
       return type;
     default:
       return null;

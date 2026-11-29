@@ -37,6 +37,7 @@ import {
   TID_V4_FORK,
   TID_V4_ROW,
   TID_V4_ROW_ATTACHMENTS,
+  TID_V4_ROW_ATTACHMENT_REMOVE,
   testId,
 } from "@zcode/shared/test-ids";
 import type {
@@ -952,15 +953,23 @@ const UserInputAttachmentList = memo(function UserInputAttachmentList({
             }}
           />
         )}
-        {onRemove && isEditingAttachment ? (
+        {onRemove ? (
           <AttachmentRemove
             placement="corner"
             size="icon"
             variant="default"
             aria-label={intl.formatMessage({ id: "chat.attachments.remove" })}
             label={intl.formatMessage({ id: "chat.attachments.remove" })}
-            data-testid={testId(TID_V4_EDIT_ATTACHMENT_REMOVE, `${rowId}-${index}`)}
-            className="absolute top-0.5 right-0.5 z-10 size-3.5 rounded-full p-0 text-primary-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+            data-testid={
+              isEditingAttachment
+                ? testId(TID_V4_EDIT_ATTACHMENT_REMOVE, `${rowId}-${index}`)
+                : testId(TID_V4_ROW_ATTACHMENT_REMOVE, `${rowId}-${index}`)
+            }
+            className={cn(
+              "absolute top-0.5 right-0.5 z-10 size-3.5 rounded-full p-0 text-primary-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+              // 只读已发送消息的 chip 无 composer 的深色底，补一个半透明黑底保证可见。
+              !isEditingAttachment && "bg-black/60 text-white",
+            )}
           >
             <XIcon className="size-2.5" />
           </AttachmentRemove>
@@ -1085,6 +1094,20 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
   const pptxElementReferences = parsedPrompt.pptxElements;
   const conversationSelections = parsedPrompt.conversationSelections;
   const hasAttachments = (row.attachments?.length ?? 0) > 0;
+  // 历史消息附件的移除入口：宿主注入 + 行有持久身份才显示删除钮；编辑态（composer）
+  // 的移除走自身 onRemove，与此无关。
+  const sentAttachmentRemove =
+    context.onRemoveMessageAttachment && row.entityId
+      ? (index: number) => {
+          const attachment = row.attachments?.[index];
+          if (!attachment) return;
+          context.onRemoveMessageAttachment!(
+            { rowId: row.rowId, entityId: row.entityId! },
+            attachment,
+            index,
+          );
+        }
+      : undefined;
   const hasMediaAttachments =
     row.attachments?.some(
       (attachment) => attachment.mime.startsWith("image/") || attachment.mime.startsWith("video/"),
@@ -1172,6 +1195,7 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
                 sessionId={context.sessionId ?? undefined}
                 readAttachment={context.readAttachment}
                 readAttachmentRange={context.readAttachmentRange}
+                onRemove={sentAttachmentRemove}
               />
             </div>
           ) : null}
@@ -1192,6 +1216,7 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
                   sessionId={context.sessionId ?? undefined}
                   readAttachment={context.readAttachment}
                   readAttachmentRange={context.readAttachmentRange}
+                  onRemove={sentAttachmentRemove}
                 />
               ) : null}
               <CodeCommentAttachmentChip comments={codeCommentContexts} contentAlign="end" />

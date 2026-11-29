@@ -60,6 +60,7 @@ import { queueItemIdForCommand } from "../zcode-protocol-v4/command-inbox.js";
 import { resolveStableForkTargetFromTranscript } from "../zcode-protocol-v4/stable-fork-target.js";
 import { shouldAutoDrainV4QueueHead } from "../zcode-protocol-v4/queue-auto-drain.js";
 import { persistAssistantFeedback } from "../zcode-protocol-v4/assistant-feedback-persistence.js";
+import { persistRemoveMessageAttachment } from "../zcode-protocol-v4/message-attachment-persistence.js";
 import {
   persistHighspeedMetrics,
   persistHighspeedTiming,
@@ -1215,6 +1216,32 @@ export function createConversationV4Gateway(
             error: error instanceof Error ? error.message : String(error),
             sessionId,
           }),
+      });
+    },
+    removeMessageAttachment: async (sessionId, input) => {
+      const record = context.sessions.get(sessionId);
+      const sessionStore = context.deps.sessionStore;
+      if (!record || !sessionStore) throw new Error("proto.sessionNotFound");
+      // transcript（FilePart 删除）是权威；事件推进 live/cold 投影，artifact/派生
+      // 缓存清理 best-effort。UI 按失败 ACK 回滚本地行时，重开/重试可从持久事实收敛。
+      await persistRemoveMessageAttachment({
+        sessionStore,
+        eventStore: record.eventStore,
+        sessionId,
+        messageId: input.messageId,
+        entityId: input.entityId,
+        attachmentIndex: input.attachmentIndex,
+        attachment: input.attachment,
+        traceId: String(record.traceContext.traceId),
+        deleteArtifact: (uri, mediaType) =>
+          record.app.deleteToolResultArtifact(uri, mediaType),
+        onPersistedEvent: (persisted) => context.v4Gateway?.ingest(sessionId, persisted),
+        onLiveProjectionError: (error) =>
+          context.logger?.warn("v4 message attachment removal live projection failed", {
+            error: error instanceof Error ? error.message : String(error),
+            sessionId,
+          }),
+        onCleanupWarning: (message, data) => context.logger?.warn(message, data),
       });
     },
     setHighspeedMetrics: async (sessionId, input) => {

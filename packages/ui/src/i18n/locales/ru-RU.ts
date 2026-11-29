@@ -7342,6 +7342,8 @@ const ruRU: Record<string, string> = {
   "chat.attachments.add.description":
     "Добавьте файлы к текущему сообщению. Изображения можно также вставить напрямую.",
   "chat.attachments.remove": "Удалить вложение",
+  "chat.attachments.removeConfirm.title": "Удалить отправленное вложение?",
+  "chat.attachments.removeConfirm.description": "Вложение \"{fileName}\" будет удалено из этого сообщения и сохранённых файлов; модель больше его не увидит. Действие необратимо.",
   "chat.attachments.maxFiles": "Максимум вложений: {count}",
   "chat.attachments.maxFileSize": "Размер вложения — не более {sizeMb} МБ",
   "chat.attachments.readFailed": "Не удалось прочитать вложение: {message}",

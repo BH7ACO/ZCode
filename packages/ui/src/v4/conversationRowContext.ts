@@ -24,6 +24,7 @@ import type {
   OpenSubagentSideTabRequest,
 } from "@/lib/workspaceSidePane.js";
 import type {
+  AttachmentRef,
   CommandAck,
   ConversationRowTarget,
   TurnHeaderRow,
@@ -206,6 +207,16 @@ export interface ConversationRowRenderContext {
   readAttachmentRange?: (
     params: Parameters<ConversationTransport["attachmentReadRange"]>[0],
   ) => ReturnType<ConversationTransport["attachmentReadRange"]>;
+  /**
+   * 历史用户消息附件的移除入口（v4 `removeMessageAttachment`）。宿主（SessionPane）
+   * 绑定确认弹窗 + dispatchCommand；只读会话 / 运行时未就绪时不注入，
+   * 已发送附件 chip 即无删除钮（编辑态 composer 的移除不受此字段影响）。
+   */
+  onRemoveMessageAttachment?: (
+    target: ConversationRowTarget,
+    attachment: AttachmentRef,
+    attachmentIndex: number,
+  ) => void;
 }
 
 export interface ConversationFileChangesRequestOptions {

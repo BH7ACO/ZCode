@@ -7370,6 +7370,8 @@ const jaJP: Record<string, string> = {
   "chat.attachments.add.description":
     "現在のメッセージにファイルを添付します。画像は直接貼り付けることもできます。",
   "chat.attachments.remove": "添付ファイルを削除",
+  "chat.attachments.removeConfirm.title": "送信済み添付ファイルを削除しますか？",
+  "chat.attachments.removeConfirm.description": "このメッセージと保存済みファイルから「{fileName}」を削除します。モデルは今後それを参照できません。この操作は元に戻せません。",
   "chat.attachments.maxFiles": "添付ファイルは最大 {count} 個までです",
   "chat.attachments.maxFileSize": "添付ファイルは {sizeMb} MB 以下にしてください",
   "chat.attachments.readFailed": "添付ファイルの読み込みに失敗しました: {message}",

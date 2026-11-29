@@ -1363,6 +1363,12 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         modelAdapter.setModelIoFullRetentionEnabled(enabled),
       readToolResultArtifact: (uri) =>
         artifactStore.readToolResultArtifact({ uri, trace: traceContext }),
+      // 附件移除的文件清理；store 不带删除能力时静默成功（幂等，见 port 注释）。
+      deleteToolResultArtifact: (uri, mediaType) =>
+        artifactStore.deleteToolResultArtifact?.({
+          uri,
+          ...(mediaType ? { mediaType } : {}),
+        }) ?? Promise.resolve(),
       // wire/staging 全程是 decoded chunk；只有完整 checksum commit 后才在
       // CLI 进程内恢复既有 data-URL artifact 形态，保持 provider 读取链兼容。
       writePromptAttachment: async (input) => {

@@ -116,6 +116,9 @@ export const SessionEventType = {
   UserMessage: "user_message",
   AssistantMessage: "assistant_message",
   AssistantFeedbackUpdated: "assistant_feedback_updated",
+  // 用户消息附件移除：transcript FilePart 已删除并清理 artifact 文件；投影据此从
+  // userInput row 摘除同一附件 chip（live 与 cold hydration 同源收敛）。
+  UserMessageAttachmentRemoved: "user_message_attachment_removed",
   HighspeedMetricsUpdated: "highspeed_metrics_updated",
   // （2026-09-12）：原 ToolWidgetStateUpdated / SessionPluginUiStateUpdated 已删除，
   // 插件 UI widgetState 回退 renderer 内存，不再经 CLI 事件流。
@@ -723,6 +726,16 @@ export interface AssistantMessagePayload {
 export interface AssistantFeedbackUpdatedPayload {
   entityId: string;
   feedback: "like" | "dislike" | null;
+}
+
+export interface UserMessageAttachmentRemovedPayload {
+  entityId: string;
+  /** 被改写的 user transcript messageId。 */
+  messageId: string;
+  /** row.attachments 的原始下标；投影据此从 userInput row 摘除附件。 */
+  attachmentIndex: number;
+  /** 被移除附件的展示名（冗余字段，供日志与投影核对）。 */
+  fileName: string;
 }
 
 export interface HighspeedMetricsUpdatedPayload {

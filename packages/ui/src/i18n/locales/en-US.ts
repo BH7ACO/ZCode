@@ -7707,6 +7707,8 @@ const enUS: Record<string, string> = {
   "chat.attachments.add.description":
     "Add file attachments to the current message. You can also paste images directly.",
   "chat.attachments.remove": "Remove attachment",
+  "chat.attachments.removeConfirm.title": "Remove sent attachment?",
+  "chat.attachments.removeConfirm.description": "Removes \"{fileName}\" from this message and its stored files; the model will no longer see it. This cannot be undone.",
   "chat.attachments.maxFiles": "You can attach up to {count} attachments",
   "chat.attachments.maxFileSize": "Attachments must be {sizeMb} MB or smaller",
   "chat.attachments.readFailed": "Failed to read attachment: {message}",

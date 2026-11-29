@@ -3272,6 +3272,50 @@ export function SessionPane({
     if (result !== "sent") throw new Error(`workflow save request not sent: ${result}`);
   }, []);
 
+  // 历史用户消息附件的移除：确认弹窗 → v4 removeMessageAttachment（CAS，行定位）。
+  // CLI 负责 transcript part 删除 + artifact 清理；UI 行由 UserMessageAttachmentRemoved
+  // 事件投影收敛，这里不做乐观更新，避免与投影双写漂移。
+  // 位置约束：rowContext useMemo 引用本回调，必须声明在其之前（const TDZ）。
+  const requestRemoveAttachmentConfirmation = useConfirmDialog();
+  const handleRemoveMessageAttachment = useCallback(
+    (
+      target: ConversationRowTarget,
+      attachment: AttachmentRef,
+      attachmentIndex: number,
+    ): void => {
+      const current = snapshotRef.current;
+      if (!sessionId || current === null) return;
+      void (async () => {
+        const confirmed = await requestRemoveAttachmentConfirmation({
+          title: intl.formatMessage({ id: "chat.attachments.removeConfirm.title" }),
+          description: intl.formatMessage(
+            { id: "chat.attachments.removeConfirm.description" },
+            { fileName: attachment.fileName },
+          ),
+          confirmLabel: intl.formatMessage({ id: "chat.attachments.remove" }),
+          confirmVariant: "destructive",
+          intent: "remove-message-attachment",
+        });
+        if (!confirmed) return;
+        const latest = snapshotRef.current;
+        if (!latest || latest.sessionId !== sessionId) return;
+        const ack = await dispatchCommand(
+          "removeMessageAttachment",
+          { target, attachmentIndex, attachment },
+          sessionId,
+          latest.revision,
+          latest.logEpoch,
+        );
+        if (ack.status !== "accepted" && ack.status !== "noop") {
+          logger.warn(
+            `[v4-pane] removeMessageAttachment 被拒绝: ${ack.status} ${ack.reasonCode ?? ""}`,
+          );
+        }
+      })();
+    },
+    [dispatchCommand, sessionId, requestRemoveAttachmentConfirmation, intl],
+  );
+
   const rowContext = useMemo<ConversationRowRenderContext>(
     () => ({
       workspacePath,
@@ -3348,6 +3392,8 @@ export function SessionPane({
       fileRewindLocked: fileRewindLockedHint,
       readAttachment: runtimeReady ? attachmentRead : undefined,
       readAttachmentRange: runtimeReady ? attachmentReadRange : undefined,
+      onRemoveMessageAttachment:
+        runtimeReady && sessionId && !readOnly ? handleRemoveMessageAttachment : undefined,
     }),
     [
       workspacePath,
@@ -3387,6 +3433,7 @@ export function SessionPane({
       readOnly,
       runtimeReady,
       handleCancelBackgroundWork,
+      handleRemoveMessageAttachment,
       dynamicWorkflowEnabled,
       handleResumeWorkflowRun,
       handleAmendWorkflowRunSettings,

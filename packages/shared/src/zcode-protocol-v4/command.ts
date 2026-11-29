@@ -249,6 +249,16 @@ export const commandPayloadSchemas = {
       planEnabled: z.boolean().optional(),
     })
     .superRefine(requireModelSelectionForExecution),
+  // 从历史用户消息移除一个附件：改写 transcript parts（FilePart 删除）并清理
+  // artifact/派生缓存文件。不 rewind、不重发——为“附件引发报错后救回会话”与
+  // 隐私清理提供直接入口；任意位置的用户消息可用（不只最后一轮）。
+  removeMessageAttachment: z.object({
+    target: conversationRowTargetSchema,
+    /** row.attachments 的原始下标（UI 附件列表过滤前）。 */
+    attachmentIndex: z.number().int().min(0),
+    /** 完整 AttachmentRef：CLI 按 artifactUri/url 复核定位持久 FilePart，下标仅兜底。 */
+    attachment: attachmentRefSchema,
+  }),
   retryTurn: z.object({ target: conversationRowTargetSchema }),
   // （2026-09-12）：原 setToolWidgetState / setSessionPluginUiState 已删除——插件 UI widgetState
   // 回退为宿主 renderer 内存保存，不再写 CLI 会话存储；模型可见信息改走 ui/update-model-context。
@@ -408,6 +418,7 @@ export const COMMANDS_REQUIRING_BASE_REVISION: ReadonlySet<CommandType> = new Se
   "forkAssistant",
   "editUserQuery",
   "retryTurn",
+  "removeMessageAttachment",
   "setAssistantFeedback",
   "sendQueuedNow",
   // editQueueItem 不走 CAS：运行中 revision 随 control/queue 投影频繁递增，用户编辑排队消息的提交
@@ -427,6 +438,7 @@ export const ROW_TARGETING_COMMANDS: ReadonlySet<CommandType> = new Set([
   "forkAssistant",
   "editUserQuery",
   "retryTurn",
+  "removeMessageAttachment",
   "setAssistantFeedback",
   "setHighspeedMetrics",
 ]);

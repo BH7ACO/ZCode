@@ -7199,6 +7199,8 @@ const koKR: Record<string, string> = {
   "chat.attachments.add.description":
     "현재 메시지에 파일을 첨부합니다. 이미지를 직접 붙여넣을 수도 있습니다.",
   "chat.attachments.remove": "첨부 파일 제거",
+  "chat.attachments.removeConfirm.title": "보낸 첨부 파일을 제거할까요?",
+  "chat.attachments.removeConfirm.description": "이 메시지와 저장된 파일에서 \"{fileName}\"을(를) 제거합니다. 모델은 더 이상 볼 수 없습니다. 이 작업은 되돌릴 수 없습니다.",
   "chat.attachments.maxFiles": "첨부 파일은 최대 {count}개까지 추가할 수 있습니다",
   "chat.attachments.maxFileSize": "첨부 파일은 {sizeMb}MB 이하여야 합니다",
   "chat.attachments.readFailed": "첨부 파일을 읽지 못했습니다: {message}",

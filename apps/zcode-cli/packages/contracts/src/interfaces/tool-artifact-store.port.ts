@@ -144,4 +144,14 @@ export interface ToolArtifactStorePort {
   ensureMediaAttachmentPath?(
     request: MediaAttachmentPathEnsureRequest,
   ): Promise<MediaAttachmentPathResult>;
+  /**
+   * 删除 artifact 文件与同一 URI 的派生媒体缓存（image/video/pdf）。可选：不带删除能力的
+   * store 实现不必陪跑；消费方 `typeof` 探测，缺席即「本 store 不能删除」——调用方只跳过
+   * 文件清理，不把语义移除判为失败。找不到对应文件时静默成功（幂等）。
+   */
+  deleteToolResultArtifact?(request: {
+    uri: string;
+    /** 用于选择派生缓存根（image/video/pdf）；缺省时三类各尝试一次。 */
+    mediaType?: string;
+  }): Promise<void>;
 }

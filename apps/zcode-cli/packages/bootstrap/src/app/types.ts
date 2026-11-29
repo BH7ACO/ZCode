@@ -414,6 +414,8 @@ export interface ZCodeApp {
   readTarget(): Promise<SessionGoal | null>;
   setCustomSessionTitle(input: { title: string; traceContext?: TraceContext }): Promise<void>;
   readToolResultArtifact(uri: string): Promise<ToolArtifactReadResult>;
+  /** 附件移除的文件清理（best-effort，幂等；见 ToolArtifactStorePort 注释）。 */
+  deleteToolResultArtifact(uri: string, mediaType?: string): Promise<void>;
   /** chunk transaction commit 后把完整二进制原子寄存到 session artifact store。 */
   writePromptAttachment(input: {
     fileName: string;

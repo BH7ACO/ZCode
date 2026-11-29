@@ -7305,6 +7305,8 @@ const zhCN: Record<string, string> = {
   "chat.attachments.add": "添加附件",
   "chat.attachments.add.description": "添加文件附件到当前消息，图片也支持直接粘贴。",
   "chat.attachments.remove": "移除附件",
+  "chat.attachments.removeConfirm.title": "移除已发送附件？",
+  "chat.attachments.removeConfirm.description": "将从这条消息及其存储文件中移除「{fileName}」，模型将不再看到它。此操作不可撤销。",
   "chat.attachments.maxFiles": "最多只能添加 {count} 个附件",
   "chat.attachments.maxFileSize": "附件不能超过 {sizeMb} MB",
   "chat.attachments.readFailed": "读取附件失败：{message}",

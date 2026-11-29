@@ -220,6 +220,21 @@ export interface V4CommandCoreHost {
       feedback: "like" | "dislike" | null;
     },
   ): Promise<void>;
+  /**
+   * 从历史用户消息移除一个附件 part：transcript FilePart 删除 + artifact/派生缓存
+   * 文件清理，再发布 UserMessageAttachmentRemoved 推进投影。不 rewind、不重发。
+   */
+  removeMessageAttachment?(
+    sessionId: string,
+    input: {
+      entityId: string;
+      messageId: string;
+      /** row.attachments 原始下标（事件冗余字段，供投影摘除同一 chip）。 */
+      attachmentIndex: number;
+      /** UI 传入的完整 AttachmentRef（CLI 按 artifactUri/url 复核定位）。 */
+      attachment: { ref: string; fileName: string; mime: string };
+    },
+  ): Promise<void>;
   /** Highspeed 完成态统计先更新 user transcript metadata，再发布同一 entity 的投影事件。 */
   setHighspeedMetrics?(
     sessionId: string,
