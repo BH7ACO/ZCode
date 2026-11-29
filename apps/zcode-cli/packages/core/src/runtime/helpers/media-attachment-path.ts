@@ -74,12 +74,15 @@ async function resolveMediaAttachmentPath(
   artifactStore: ToolArtifactStorePort | undefined,
 ): Promise<string | undefined> {
   const source = block.source!;
-  const mediaType = isPdfBlock(block) ? "pdf" : block.type;
   if (source.kind === "local_file" && source.path) return source.path;
 
   const uri = source.uri;
+  // Bugfix: path 只是可选增强，物化失败绝不能阻断请求。媒体 block（含 base64）
+  // 会随消息持久化，此前 fail-closed 会让之后每一轮请求都在同一处抛错，
+  // 会话报废（旧消息里的坏附件无法用编辑入口移除）。artifact 缺失/损坏时
+  // 跳过 path 增强（与预览路径的宽容语义一致），base64 数据照常发送。
   if (!uri?.startsWith("zcode-artifact://") || !artifactStore?.ensureMediaAttachmentPath) {
-    throw mediaAttachmentMaterializationError(mediaType, source.placeholder ?? uri ?? source.id);
+    return undefined;
   }
   try {
     // inline 的派生 path 不是会话事实，即使输入中意外残留旧 path，
@@ -89,21 +92,11 @@ async function resolveMediaAttachmentPath(
       uri,
     });
     if (result.status === "unsupported") return undefined;
-    if (!result.path.trim()) throw new Error("empty derived path");
+    if (!result.path.trim()) return undefined;
     return result.path;
-  } catch (error) {
-    throw mediaAttachmentMaterializationError(mediaType, source.placeholder ?? uri, error);
+  } catch {
+    return undefined;
   }
-}
-
-function mediaAttachmentMaterializationError(
-  type: "image" | "video" | "pdf",
-  label: string,
-  cause?: unknown,
-): Error {
-  return new Error(`Unable to materialize ${type} attachment path: ${label}`, {
-    cause: cause instanceof Error ? cause : undefined,
-  });
 }
 
 function mediaSourceText(type: PathProjectableMediaBlock["type"], path: string): string {

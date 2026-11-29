@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CoreErrorType, createSessionId, type ModelInputMessage } from "@zcode/contracts";
+import { createSessionId, type ModelInputMessage } from "@zcode/contracts";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import {
   DEFAULT_MODEL_REQUEST_MEDIA_BUDGET_BYTES,
@@ -75,30 +75,26 @@ describe("model request media budget", () => {
     });
   });
 
-  it("throws before provider calls when the current user media exceeds the budget", () => {
+  it("degrades oversized current user media to placeholders instead of failing the request", () => {
     const tooLargeImage = imageBlock("current", 128);
-    let thrown: unknown;
-
-    try {
-      projectMessagesForMediaBudget([{ role: "user", content: [tooLargeImage] }], {
-        maxMediaBytes: tooLargeImage.dataUrl.length - 1,
-      });
-    } catch (error) {
-      thrown = error;
-    }
-
-    expect(thrown).toMatchObject({
-      code: "MEDIA_BUDGET_CURRENT_ATTACHMENT_TOO_LARGE",
-      context: expect.objectContaining({
-        code: "MEDIA_BUDGET_CURRENT_ATTACHMENT_TOO_LARGE",
-      }),
-      type: CoreErrorType.InvalidInput,
-      recoverable: true,
+    const result = projectMessagesForMediaBudget([{ role: "user", content: [tooLargeImage] }], {
+      maxMediaBytes: tooLargeImage.dataUrl.length - 1,
     });
+
+    expect(result.omittedMediaCount).toBe(1);
+    expect(result.retainedMediaCount).toBe(0);
+    expect(result.projectedMediaBytes).toBe(0);
+    expect(result.messages[0]!.content).toEqual([
+      expect.objectContaining({
+        type: "text",
+        text: expect.stringContaining("Media omitted"),
+      }),
+    ]);
   });
 
-  it("throws for oversized current user media when the prompt starts with a literal system-reminder tag", async () => {
+  it("degrades oversized current user media when the prompt starts with a literal system-reminder tag", async () => {
     let modelCallCount = 0;
+    let requestText = "";
     const runtime = createTestAgentRuntime(
       createSessionId("runtime-media-budget-literal-system-reminder"),
       {
@@ -109,11 +105,19 @@ describe("model request media budget", () => {
         artifactStore: createTestImageArtifactStore(),
         eventStore: createTestSessionEventStore(),
         modelFactory: createTestModelFactory({
-          async generateText() {
+          async generateText(request: { messages: ModelInputMessage[] }) {
             modelCallCount++;
+            requestText = request.messages
+              .flatMap((message) =>
+                Array.isArray(message.content)
+                  ? message.content.filter((block) => block.type === "text")
+                  : [],
+              )
+              .map((block) => block.text)
+              .join("\n");
             return {
               finishReason: "stop",
-              text: "unexpected",
+              text: "ok",
               usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
             };
           },
@@ -127,22 +131,15 @@ describe("model request media budget", () => {
       path: `[image #${index + 1}]`,
       content: sharedImageDataUrl,
     }));
-    let thrown: unknown;
 
-    try {
-      await runtime.executeTurn(
-        "<system-reminder>\nuser typed this literal tag\n</system-reminder>",
-        attachments,
-      );
-    } catch (error) {
-      thrown = error;
-    }
+    await runtime.executeTurn(
+      "<system-reminder>\nuser typed this literal tag\n</system-reminder>",
+      attachments,
+    );
 
-    expect(modelCallCount).toBe(0);
-    expect((thrown as { cause?: unknown }).cause).toMatchObject({
-      type: CoreErrorType.InvalidInput,
-      recoverable: true,
-    });
+    // 超预算的当前轮媒体降级为占位文本，请求照常发出而不是整轮失败。
+    expect(modelCallCount).toBe(1);
+    expect(requestText).toContain("Media omitted from provider request");
   });
 
   it("strips all media for zero-budget generic projections", () => {
@@ -192,20 +189,18 @@ describe("model request media budget", () => {
       dataUrl: "data:application/pdf;base64,/w==",
     },
     { type: "file" as const, mediaType: "audio/wav", dataUrl: "data:audio/wav;base64,/w==" },
-  ])("counts the complete $type data URL and uses the shared error code", (block) => {
+  ])("counts the complete $type data URL and degrades it when over budget", (block) => {
     const messages: ModelInputMessage[] = [{ role: "user", content: [block] }];
     const bytes = Buffer.byteLength(block.dataUrl);
     const result = projectMessagesForMediaBudget(messages, { maxMediaBytes: bytes });
 
     expect(result.messages).toBe(messages);
     expect(result.totalMediaBytes).toBe(bytes);
-    expect(() => projectMessagesForMediaBudget(messages, { maxMediaBytes: bytes - 1 })).toThrow(
-      expect.objectContaining({
-        code: "MEDIA_BUDGET_CURRENT_ATTACHMENT_TOO_LARGE",
-        type: CoreErrorType.InvalidInput,
-        recoverable: true,
-      }),
-    );
+
+    const overBudget = projectMessagesForMediaBudget(messages, { maxMediaBytes: bytes - 1 });
+    expect(overBudget.omittedMediaCount).toBe(1);
+    expect(overBudget.retainedMediaCount).toBe(0);
+    expect(overBudget.projectedMediaBytes).toBe(0);
   });
 
   it("shares one budget across current image and video attachments", () => {
@@ -218,7 +213,7 @@ describe("model request media budget", () => {
     const messages: ModelInputMessage[] = [{ role: "user", content: [image, video] }];
     const total = Buffer.byteLength(image.dataUrl) + Buffer.byteLength(video.dataUrl);
 
-    // 两个附件单独均可容纳；只有合计超限才应拒绝，避免测试被单附件超限误满足。
+    // 两个附件单独均可容纳；合计超限时才降级，避免测试被单附件超限误满足。
     expect(
       projectMessagesForMediaBudget([{ role: "user", content: [image] }], {
         maxMediaBytes: total - 1,
@@ -232,16 +227,11 @@ describe("model request media budget", () => {
     expect(projectMessagesForMediaBudget(messages, { maxMediaBytes: total }).messages).toBe(
       messages,
     );
-    expect(() => projectMessagesForMediaBudget(messages, { maxMediaBytes: total - 1 })).toThrow(
-      expect.objectContaining({
-        code: "MEDIA_BUDGET_CURRENT_ATTACHMENT_TOO_LARGE",
-        context: expect.objectContaining({
-          maxMediaBytes: total - 1,
-          protectedMediaBytes: total,
-          totalMediaBytes: total,
-        }),
-      }),
-    );
+
+    const overBudget = projectMessagesForMediaBudget(messages, { maxMediaBytes: total - 1 });
+    expect(overBudget.omittedMediaCount).toBe(2);
+    expect(overBudget.retainedMediaCount).toBe(0);
+    expect(overBudget.totalMediaBytes).toBe(total);
   });
 
   it("counts base64 expansion and the URL prefix against the default video budget", () => {
@@ -250,9 +240,16 @@ describe("model request media budget", () => {
       mediaType: "video/mp4",
       dataUrl: `data:video/mp4;base64,${Buffer.alloc(30 * 1024 * 1024).toString("base64")}`,
     };
-    expect(() => projectMessagesForMediaBudget([{ role: "user", content: [video] }])).toThrow(
-      expect.objectContaining({ code: "MEDIA_BUDGET_CURRENT_ATTACHMENT_TOO_LARGE" }),
-    );
+    // 30MiB 视频 base64 编码后超过 40MiB 默认预算：降级为占位文本而不是让会话报废。
+    const result = projectMessagesForMediaBudget([{ role: "user", content: [video] }]);
+    expect(result.omittedMediaCount).toBe(1);
+    expect(result.retainedMediaCount).toBe(0);
+    expect(result.messages[0]!.content).toEqual([
+      expect.objectContaining({
+        type: "text",
+        text: expect.stringContaining("Media omitted"),
+      }),
+    ]);
   });
 
   it.each([false, true])(

@@ -1,6 +1,5 @@
 import {
   CoreErrorType,
-  MEDIA_BUDGET_CURRENT_ATTACHMENT_TOO_LARGE_ERROR_CODE,
   createCoreError,
   modelMessageContentToText,
   traceContextToLogContext,
@@ -102,24 +101,18 @@ export function projectMessagesForMediaBudget(
 
   const protectedMedia = mediaBlocks.filter((block) => block.protected);
   const protectedMediaBytes = sumMediaBytes(protectedMedia);
-  if (protectedMediaBytes > maxMediaBytes) {
-    const errorCode = MEDIA_BUDGET_CURRENT_ATTACHMENT_TOO_LARGE_ERROR_CODE;
-    const error = createCoreError(
-      CoreErrorType.InvalidInput,
-      "Current attachments are too large to send. Remove or compress attachments and try again.",
-      {
-        context: { code: errorCode, maxMediaBytes, protectedMediaBytes, totalMediaBytes },
-        recoverable: true,
-      },
-    );
-    // 跨进程只传通用 INVALID_INPUT 会丢失本地化语义；请求总量错误
-    // 必须使用统一附件码，避免把 PDF 或混合附件误报成图片/视频错误。
-    error.code = errorCode;
-    throw error;
+  // Bugfix: 当前轮附件随消息持久化后，fail-closed 会让之后每一轮请求都在同一处
+  // 抛错，会话报废（30MiB 视频 base64 编码后已超 40MiB 预算，必现且无法恢复）。
+  // 超预算的当前轮媒体改为与历史媒体同语义降级为占位文本，不再阻断请求；
+  // 预算边界内的当前轮媒体仍然全部保留。
+  const retainedKeys = new Set<string>();
+  let remainingBytes = maxMediaBytes;
+  if (protectedMediaBytes <= maxMediaBytes) {
+    for (const media of protectedMedia) {
+      retainedKeys.add(mediaKey(media));
+    }
+    remainingBytes = maxMediaBytes - protectedMediaBytes;
   }
-
-  const retainedKeys = new Set(protectedMedia.map(mediaKey));
-  let remainingBytes = maxMediaBytes - protectedMediaBytes;
   const historicalMedia = mediaBlocks
     .filter((block) => !block.protected)
     .sort(
